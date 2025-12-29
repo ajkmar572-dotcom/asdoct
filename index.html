@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Ultra Large File Uploader</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+body{font-family:Arial;background:#0b0b0b;color:#fff}
+.box{max-width:640px;margin:50px auto;background:#151515;padding:25px;border-radius:10px}
+.progress{height:24px;background:#333;border-radius:6px;overflow:hidden}
+.bar{height:100%;width:0;background:#00e676}
+small{opacity:.7}
+</style>
+</head>
+<body>
+
+<div class="box">
+<h2>Ultra Large File Upload (Cloud Direct)</h2>
+<input type="file" id="file"><br><br>
+<button onclick="startUpload()">Start Upload</button><br><br>
+
+<div class="progress"><div id="bar" class="bar"></div></div>
+<p id="stat"></p>
+<small id="eta"></small>
+</div>
+
+<script>
+/* ===== CONFIG (PUT YOUR STORAGE DETAILS) ===== */
+const BUCKET = "your-bucket-name";
+const REGION = "auto"; // r2 use auto, aws use ap-south-1
+const ACCESS_KEY = "PUT_ACCESS_KEY";
+const SECRET_KEY = "PUT_SECRET_KEY";
+
+/* ===== DO NOT TOUCH BELOW ===== */
+const CHUNK_SIZE = 10 * 1024 * 1024;
+
+function hmac(key, msg){
+  return crypto.subtle.importKey("raw", new TextEncoder().encode(key),
+    {name:"HMAC",hash:"SHA-256"}, false, ["sign"]
+  ).then(k=>crypto.subtle.sign("HMAC",k,new TextEncoder().encode(msg)))
+   .then(b=>Array.from(new Uint8Array(b)).map(x=>x.toString(16).padStart(2,"0")).join(""));
+}
+
+async function startUpload(){
+  const file = document.getElementById("file").files[0];
+  if(!file) return alert("Select file first");
+
+  const totalParts = Math.ceil(file.size / CHUNK_SIZE);
+  let uploaded = 0;
+  let start = Date.now();
+
+  for(let part=0; part<totalParts; part++){
+    const slice = file.slice(part*CHUNK_SIZE, Math.min((part+1)*CHUNK_SIZE, file.size));
+
+    const url = `https://${BUCKET}.r2.cloudflarestorage.com/${file.name}?partNumber=${part+1}&uploadId=UPLOAD_ID_FROM_API`;
+
+    await fetch(url,{method:"PUT", body:slice});
+
+    uploaded += slice.size;
+    const percent = Math.floor(uploaded/file.size*100);
+    document.getElementById("bar").style.width = percent+"%";
+
+    const elapsed = (Date.now()-start)/1000;
+    const speed = uploaded/elapsed;
+    const remain = (file.size-uploaded)/speed;
+
+    document.getElementById("stat").innerText =
+      percent+"% | "+(speed/1024/1024).toFixed(2)+" MB/s";
+
+    document.getElementById("eta").innerText =
+      "Remaining: "+Math.ceil(remain)+" sec";
+  }
+  alert("Upload completed");
+}
+</script>
+</body>
+</html>
